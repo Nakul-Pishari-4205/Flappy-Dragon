@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Authenticated player profile storing best score, unlocked dragon skins, and lifetime fire-breath statistics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Player display name shown in profile and leaderboard."
+        },
+        "selectedSkin": {
+          "type": "string",
+          "enum": ["crimson", "emerald", "azure", "solar", "obsidian", "amethyst", "legendary"],
+          "description": "Currently equipped dragon skin ID."
+        },
+        "unlockedSkins": {
+          "type": "array",
+          "description": "List of unlocked dragon skin IDs (max 7)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest Flappy Dragon score achieved."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total number of completed runs."
+        },
+        "totalObstaclesBurned": {
+          "type": "integer",
+          "description": "Total barriers and imps incinerated with fire breath."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "selectedSkin",
+        "unlockedSkins",
+        "bestScore",
+        "gamesPlayed",
+        "totalObstaclesBurned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public competitive leaderboard record for a player (no PII stored).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Public player callsign on the global leaderboard."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Best score recorded by the player."
+        },
+        "obstaclesBurned": {
+          "type": "integer",
+          "description": "Obstacles burned in the player's best run or cumulative total."
+        },
+        "skinId": {
+          "type": "string",
+          "enum": ["crimson", "emerald", "azure", "solar", "obsidian", "amethyst", "legendary"],
+          "description": "Dragon skin equipped when achieving the record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "bestScore",
+        "obstaclesBurned",
+        "skinId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private player progression, unlocked skins, and stats owned strictly by userId."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Publicly readable competitive leaderboard entries keyed by userId."
+    }
+  }
+}

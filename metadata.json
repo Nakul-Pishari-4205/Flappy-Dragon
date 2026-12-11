@@ -1,0 +1,6 @@
+{
+  "name": "Flappy Dragon",
+  "description": "Pixel-art arcade flight game featuring fire-breathing action, unlockable dragon skins, and a live competitive leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

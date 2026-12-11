@@ -1,0 +1,189 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidSkinId(skinId) {
+      return skinId is string && skinId in ['crimson', 'emerald', 'azure', 'solar', 'obsidian', 'amethyst', 'legendary'];
+    }
+
+    function isValidDisplayName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 24;
+    }
+
+    function isValidScore(score) {
+      return score is int && score >= 0 && score <= 999999;
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'selectedSkin',
+        'unlockedSkins',
+        'bestScore',
+        'gamesPlayed',
+        'totalObstaclesBurned',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'selectedSkin',
+        'unlockedSkins',
+        'bestScore',
+        'gamesPlayed',
+        'totalObstaclesBurned',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.uid == request.auth.uid
+      && isValidDisplayName(data.displayName)
+      && isValidSkinId(data.selectedSkin)
+      && data.unlockedSkins is list
+      && data.unlockedSkins.size() >= 1
+      && data.unlockedSkins.size() <= 7
+      && data.unlockedSkins[0] is string
+      && data.unlockedSkins.hasOnly(['crimson', 'emerald', 'azure', 'solar', 'obsidian', 'amethyst', 'legendary'])
+      && data.selectedSkin in data.unlockedSkins
+      && isValidScore(data.bestScore)
+      && isValidScore(data.gamesPlayed)
+      && isValidScore(data.totalObstaclesBurned)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'bestScore',
+        'obstaclesBurned',
+        'skinId',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'bestScore',
+        'obstaclesBurned',
+        'skinId',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.uid == request.auth.uid
+      && isValidDisplayName(data.displayName)
+      && isValidScore(data.bestScore)
+      && isValidScore(data.obstaclesBurned)
+      && isValidSkinId(data.skinId)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // --- Player Progression Profiles (Private to Owner) ---
+    match /players/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Equip skin or update callsign
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'selectedSkin', 'updatedAt'])
+          ||
+          // Action: Record completed run stats and skin unlocks
+          (
+            incoming().bestScore >= existing().bestScore
+            && incoming().gamesPlayed >= existing().gamesPlayed
+            && incoming().totalObstaclesBurned >= existing().totalObstaclesBurned
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'selectedSkin',
+              'unlockedSkins',
+              'bestScore',
+              'gamesPlayed',
+              'totalObstaclesBurned',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // --- Global Competitive Leaderboard (Zero PII, Publicly Readable) ---
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && (resource == null || resource.data.bestScore >= 0);
+      allow list: if resource.data.bestScore >= 0 && request.query.limit <= 50;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update callsign or equipped skin on existing record
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'skinId', 'updatedAt'])
+          ||
+          // Action: Post improved high score record
+          (
+            incoming().bestScore >= existing().bestScore
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'bestScore',
+              'obstaclesBurned',
+              'skinId',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}
